@@ -1,0 +1,86 @@
+name: Product Release
+
+# Call it from a product repo on a version tag:
+#   on:
+#     push: { tags: ['v*'] }
+#   permissions: { contents: write, id-token: write }
+#   jobs:
+#     release:
+#       uses: isatimur/skill-kit/.github/workflows/product-release.yml@v1
+#       secrets: inherit
+# The tag must match package.json.
+on:
+  workflow_call:
+    inputs:
+      kit-ref:
+        description: skill-kit tag or branch to install.
+        type: string
+        default: v1
+    secrets:
+      NPM_TOKEN:
+        required: false
+
+permissions:
+  contents: write   # create the GitHub release
+  id-token: write   # npm provenance
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+      - name: Install skill-kit
+        env:
+          KIT_REF: ${{ inputs.kit-ref }}
+        run: |
+          git clone --quiet --depth 1 --branch "$KIT_REF" https://github.com/isatimur/skill-kit "$RUNNER_TEMP/skill-kit"
+          npm install --no-save --no-package-lock --no-audit --no-fund "$RUNNER_TEMP/skill-kit"
+
+      - name: The tag matches package.json
+        run: |
+          want="$(node -p 'require("./package.json").version')"
+          [ "${GITHUB_REF_NAME#v}" = "$want" ] || { echo "::error::tag $GITHUB_REF_NAME does not match package.json $want"; exit 1; }
+
+      - run: npm test
+      - run: npx --no-install skill-kit check
+
+      - name: Publish to npm
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "::notice::NPM_TOKEN is not set, so npm publish is skipped. Add the secret to publish."
+            exit 0
+          fi
+          name="$(node -p 'require("./package.json").name')"
+          if npm view "$name@${GITHUB_REF_NAME#v}" version >/dev/null 2>&1; then
+            echo "::notice::$name@${GITHUB_REF_NAME#v} is already on npm"
+            exit 0
+          fi
+          npm publish --provenance --access public
+
+      - name: Create the GitHub release from CHANGELOG.md
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            echo "::notice::release $GITHUB_REF_NAME already exists"
+            exit 0
+          fi
+          node -e '
+            const v = process.argv[1];
+            const md = require("fs").readFileSync("CHANGELOG.md", "utf8");
+            const start = md.indexOf(`## [${v}]`);
+            let notes = "See CHANGELOG.md.";
+            if (start !== -1) {
+              const body = md.slice(md.indexOf("\n", start) + 1);
+              const end = body.search(/^## \[/m);
+              notes = (end === -1 ? body : body.slice(0, end)).replace(/^\[[^\]]+\]: .*$/gm, "").trim() || notes;
+            }
+            require("fs").writeFileSync("release-notes.md", notes + "\n");
+          ' "${GITHUB_REF_NAME#v}"
+          gh release create "$GITHUB_REF_NAME" --title "$GITHUB_REF_NAME" --notes-file release-notes.md --verify-tag

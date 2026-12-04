@@ -1,0 +1,5 @@
+{
+  "name": "demo-skill",
+  "owner": { "name": "Timur Isachenko" },
+  "plugins": [{ "name": "demo-skill", "source": "./", "description": "A fixture product." }]
+}

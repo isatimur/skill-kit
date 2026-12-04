@@ -1,0 +1,9 @@
+{
+  "name": "demo-skill",
+  "version": "0.1.0",
+  "description": "A fixture product.",
+  "author": { "name": "Timur Isachenko" },
+  "license": "MIT",
+  "homepage": "https://isatimur.github.io/demo-skill/",
+  "repository": "https://github.com/isatimur/demo-skill"
+}

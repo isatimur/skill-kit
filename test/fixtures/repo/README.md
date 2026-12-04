@@ -1,0 +1,3 @@
+# demo-skill
+
+A fixture.

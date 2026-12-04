@@ -1,0 +1,70 @@
+name: Product CI
+
+# Call it from a product repo:
+#   jobs:
+#     ci:
+#       uses: isatimur/skill-kit/.github/workflows/product-ci.yml@v1
+#       with:
+#         example-loop: |
+#           for f in examples/*.json; do node cli/my-product.mjs validate "$f"; done
+on:
+  workflow_call:
+    inputs:
+      example-loop:
+        description: Shell snippet that runs the product CLI over its examples. Empty to skip.
+        type: string
+        default: ''
+      kit-ref:
+        description: skill-kit tag or branch to install.
+        type: string
+        default: v1
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [20, 22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      # Link the kit into node_modules so `skill-kit` and `import 'skill-kit'` resolve.
+      - name: Install skill-kit
+        env:
+          KIT_REF: ${{ inputs.kit-ref }}
+        run: |
+          git clone --quiet --depth 1 --branch "$KIT_REF" https://github.com/isatimur/skill-kit "$RUNNER_TEMP/skill-kit"
+          npm install --no-save --no-package-lock --no-audit --no-fund "$RUNNER_TEMP/skill-kit"
+      # Engine, XSS, CLI and repo tests.
+      - run: npm test
+      - name: Run the product on its examples
+        if: ${{ inputs.example-loop != '' }}
+        env:
+          EXAMPLE_LOOP: ${{ inputs.example-loop }}
+        run: bash -euo pipefail -c "$EXAMPLE_LOOP"
+
+  repo-check:
+    name: Repo check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install skill-kit
+        env:
+          KIT_REF: ${{ inputs.kit-ref }}
+        run: |
+          git clone --quiet --depth 1 --branch "$KIT_REF" https://github.com/isatimur/skill-kit "$RUNNER_TEMP/skill-kit"
+          npm install --no-save --no-package-lock --no-audit --no-fund "$RUNNER_TEMP/skill-kit"
+      # Manifests, versions, layout, skill links, site links, npm pack contents.
+      - run: npx --no-install skill-kit check
+      - name: Show what npm would publish
+        run: npm pack --dry-run

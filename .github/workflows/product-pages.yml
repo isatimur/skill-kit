@@ -1,0 +1,90 @@
+name: Product Pages
+
+# Call it from a product repo. The caller owns the triggers and must grant the permissions:
+#   on:
+#     push: { branches: [main], paths: ['site/**', '.github/workflows/pages.yml'] }
+#     workflow_dispatch:
+#   permissions: { contents: read, pages: write, id-token: write }
+#   jobs:
+#     pages:
+#       uses: isatimur/skill-kit/.github/workflows/product-pages.yml@v1
+#       with: { name: my-product }
+on:
+  workflow_call:
+    inputs:
+      name:
+        description: Product name. The site lives at https://isatimur.github.io/<name>/.
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  # Upload and deploy run as separate jobs. In one job, deploy-pages can ask
+  # for the artifact before GitHub lists it ("No artifacts named github-pages").
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
+
+  smoke:
+    name: Smoke test the live site
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions: {}
+    env:
+      PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+      PRODUCT: ${{ inputs.name }}
+    steps:
+      - name: Home page answers 200 and names the project
+        run: |
+          url="${PAGE_URL:-https://isatimur.github.io/$PRODUCT/}"
+          case "$url" in */) ;; *) url="$url/" ;; esac
+          echo "URL=$url" >> "$GITHUB_ENV"
+          # The CDN can lag behind the deploy, so retry.
+          for i in 1 2 3 4 5 6 7 8 9 10; do
+            code=$(curl -sS -L -o page.html -w '%{http_code}' "$url" || echo 000)
+            if [ "$code" = 200 ] && grep -qF "$PRODUCT" page.html; then
+              echo "ok: $url answered 200 and names $PRODUCT"
+              exit 0
+            fi
+            echo "try $i: HTTP $code"
+            sleep 15
+          done
+          echo "::error::$url did not answer 200 with the project name"
+          exit 1
+      - name: Social image, icons and sitemap are live
+        run: |
+          for path in og.png favicon.svg apple-touch-icon.png robots.txt sitemap.xml; do
+            code=$(curl -sS -o /dev/null -w '%{http_code}' "${URL}${path}")
+            [ "$code" = 200 ] || { echo "::error::${URL}${path} answered $code"; exit 1; }
+            echo "ok: ${URL}${path}"
+          done
+      - name: A missing page answers 404
+        run: |
+          code=$(curl -sS -o /dev/null -w '%{http_code}' "${URL}no-such-page")
+          [ "$code" = 404 ] || { echo "::error::a missing page answered $code, not 404"; exit 1; }
+          echo "ok: missing page answers 404"

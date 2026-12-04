@@ -1,0 +1,42 @@
+{
+  "name": "skill-kit",
+  "version": "1.0.0",
+  "description": "Shared dev tooling for the *-md skill repos: print check, site screenshots, social image, repo check. Zero dependencies; Playwright stays external.",
+  "type": "module",
+  "main": "./src/index.mjs",
+  "exports": {
+    ".": "./src/index.mjs",
+    "./cli/*": "./cli/*.mjs",
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "skill-kit": "cli/skill-kit.mjs"
+  },
+  "files": [
+    "src",
+    "cli",
+    ".github/workflows",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "playwright",
+    "print",
+    "pdf",
+    "agent-skill",
+    "tooling"
+  ],
+  "author": "Timur Isachenko (https://github.com/isatimur)",
+  "homepage": "https://github.com/isatimur/skill-kit",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/isatimur/skill-kit.git"
+  },
+  "license": "MIT"
+}

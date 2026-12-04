@@ -1,0 +1,14 @@
+{
+  "name": "demo-skill",
+  "version": "0.1.0",
+  "description": "A fixture product for the skill-kit tests.",
+  "type": "module",
+  "bin": { "demo-skill": "cli/demo-skill.mjs" },
+  "files": ["cli", "schema", "skills", "README.md", "CHANGELOG.md", "LICENSE"],
+  "engines": { "node": ">=20" },
+  "keywords": ["fixture"],
+  "homepage": "https://isatimur.github.io/demo-skill/",
+  "repository": { "type": "git", "url": "git+https://github.com/isatimur/demo-skill.git" },
+  "bugs": { "url": "https://github.com/isatimur/demo-skill/issues" },
+  "license": "MIT"
+}
