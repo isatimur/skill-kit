@@ -6,10 +6,10 @@ Every product used to copy the template's scripts. The copies drifted. A fix in 
 
 Zero runtime dependencies. Playwright stays external. Node 20 or newer.
 
-## The four functions
+## The five functions
 
 ```js
-import { printCheck, shootSite, renderOg, checkRepo } from 'skill-kit';
+import { printCheck, shootSite, renderOg, checkRepo, withBrowser } from 'skill-kit';
 ```
 
 Each returns `{ ok, failures, total, lines }`. None of them exits the process, so a test can call them. Only the `skill-kit` command exits.
@@ -40,6 +40,26 @@ Renders `scripts/og/og.html` to `site/og.png` (1280x640). Renders `site/favicon-
 ### `checkRepo(opts?)`
 
 The template's repo check: manifests, versions, layout, skill links, site links, sitemap, and `npm pack` contents. `total` counts every rule evaluated. `{ pack: false }` skips `npm pack`.
+
+### `withBrowser(fn, opts?)`
+
+For a product's own build script, such as `scripts/build-site.mjs`. The kit finds Playwright, launches Chromium and closes it. You write only what to shoot.
+
+```js
+import { withBrowser } from 'skill-kit';
+
+await withBrowser(async ({ page, open }) => {
+  for (const p of pages) {
+    await open(p.out);                       // a file path or a URL
+    await (await page.$('.card')).screenshot({ path: p.shot });
+  }
+}, { viewport: { width: 900, height: 1000 }, deviceScaleFactor: 2 });
+```
+
+- `fn({ page, open })`: `open(target)` loads a file path or URL. It waits for network idle, fonts, images and the fit script (`documentElement.dataset.fit` leaves `pending`).
+- `opts`: `viewport` and `deviceScaleFactor` go to the page.
+- Returns what `fn` returns. Throws when Playwright is not found or `fn` throws. The browser always closes.
+- After a browser crash, the kit starts a new browser and runs `fn` once more. Keep `fn` repeatable.
 
 ## What the kit hides
 
@@ -150,7 +170,7 @@ The jobs clone the kit at `kit-ref` and install it into the product's `node_modu
 5. Delete `scripts/check-repo.mjs`, `scripts/print-check.mjs`, `scripts/shoot-site.mjs` and `scripts/og/render-og.mjs`.
 6. Replace the three workflows with the callers above.
 
-`scripts/build-site.mjs` stays in the product. It renders product content, and its screenshot step imports `loadPlaywright` and `openCard` from `scripts/load-playwright.mjs`. Keep that file until `build-site.mjs` stops needing it.
+`scripts/build-site.mjs` stays in the product. It renders product content, and its screenshot step uses `withBrowser` from the kit. Delete `scripts/load-playwright.mjs`.
 
 ## Tests
 
