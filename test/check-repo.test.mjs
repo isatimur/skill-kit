@@ -86,3 +86,21 @@ test('a missing icon and an unreadable manifest are failures, not crashes', () =
   assert.ok(r.problems.some((p) => p.startsWith('.claude-plugin/plugin.json:')));
   assert.equal(r.ok, false);
 });
+
+test('an unquoted ": " in the SKILL.md description fails, and quoting it passes', () => {
+  const root = makeRepo();
+  const desc = 'description: A fixture skill that exists only so the skill-kit repo check has something to read.';
+  edit(root, 'skills/demo-skill/SKILL.md', (s) => s.replace(desc, 'description: Make pages: worksheets, books and a key, from one small file you write.'));
+  assert.ok(run(root, { pack: false }).problems.some((p) => p.includes('"description" is unquoted YAML')));
+  edit(root, 'skills/demo-skill/SKILL.md', (s) => s.replace(/description: (.+)/, 'description: "$1"'));
+  assert.deepEqual(run(root, { pack: false }).problems, []);
+});
+
+test('a caller concurrency group next to product-pages.yml fails', () => {
+  const root = makeRepo();
+  writeFileSync(path.join(root, '.github/workflows/pages.yml'),
+    'name: Pages\non: push\nconcurrency:\n  group: pages\njobs:\n  pages:\n    uses: isatimur/skill-kit/.github/workflows/product-pages.yml@v1\n');
+  assert.ok(run(root, { pack: false }).problems.some((p) => p.includes('drop the top-level concurrency block')));
+  edit(root, '.github/workflows/pages.yml', (s) => s.replace('concurrency:\n  group: pages\n', ''));
+  assert.deepEqual(run(root, { pack: false }).problems, []);
+});

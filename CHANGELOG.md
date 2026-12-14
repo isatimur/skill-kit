@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.2.0]
+
+### Added
+
+- `checkRepo` fails when a SKILL.md front-matter value is unquoted and holds `: ` or starts with a YAML indicator. skills.sh skips such a skill without a word.
+- `checkRepo` fails when `pages.yml` sets a top-level `concurrency` while it calls `product-pages.yml`. The two "pages" groups deadlock, and GitHub fails the run at startup.
+
 ## [1.1.0]
 
 ### Added

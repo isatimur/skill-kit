@@ -107,6 +107,13 @@ export function checkRepo({ root = process.cwd(), pack = true, log = console.log
   for (const must of ['README.md', 'LICENSE', 'CHANGELOG.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', '.github/workflows/ci.yml', '.github/workflows/pages.yml', '.github/workflows/release.yml']) {
     expect(existsSync(rel(must)), `${must} missing`);
   }
+  // product-pages.yml holds the "pages" concurrency group. The same group in the
+  // caller deadlocks, and GitHub fails the run at startup ("workflow file issue").
+  if (existsSync(rel('.github/workflows/pages.yml'))) {
+    const pages = read('.github/workflows/pages.yml');
+    expect(!(pages.includes('product-pages.yml') && /^concurrency:/m.test(pages)),
+      '.github/workflows/pages.yml: drop the top-level concurrency block; product-pages.yml already holds the "pages" group');
+  }
 
   // 3. The skill.
   const skillPath = `skills/${name}/SKILL.md`;
@@ -120,6 +127,14 @@ export function checkRepo({ root = process.cwd(), pack = true, log = console.log
       expect(fmName === name, `${skillPath}: name "${fmName}" differs from "${name}"`);
       expect(desc.length >= 50 && desc.length <= 1024, `${skillPath}: description has ${desc.length} characters; use 50 to 1024`);
       expect(fmVersion === version, `${skillPath}: metadata.version ${fmVersion} differs from package.json ${version}`);
+      // A plain (unquoted) YAML value cannot hold ": " or start with an indicator.
+      // skills.sh skips a skill whose front matter fails to parse, and says nothing.
+      for (const [, key, value] of fm.matchAll(/^(\w[\w-]*):[ \t]+(.+)$/gm)) {
+        const v = value.trim();
+        if (/^["'|>]/.test(v)) continue;
+        expect(!/: /.test(v) && !/^[[\]{}&*!%@`#,?-]/.test(v),
+          `${skillPath}: "${key}" is unquoted YAML holding ": " or starting with an indicator; wrap it in double quotes`);
+      }
     }
     for (const [, p] of md.matchAll(/\$\{CLAUDE_SKILL_DIR\}\/([\w./-]+)/g)) {
       expect(existsSync(rel(`skills/${name}/${p}`)), `${skillPath}: \${CLAUDE_SKILL_DIR}/${p} not found`);
